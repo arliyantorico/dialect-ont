@@ -1,0 +1,216 @@
+# BDCOM GP1704 Dialect (ZTE-Style Hybrid Layout)
+# Refined to match ZTE Dashboard Visuals while maintaining data integrity.
+
+include "cwmp.default"
+include "cwmp.strategies"
+
+# CAPABILITIES
+include "cwmp.capabilities.wan"
+include "cwmp.capabilities.generic"
+include "cwmp.capabilities.status"
+include "cwmp.capabilities.management"
+include "cwmp.capabilities.lan"
+include "cwmp.capabilities.wifi"
+include "cwmp.capabilities.dhcp"
+include "cwmp.capabilities.diagnostics"
+
+cwmp {
+  gpvMaxBatchSize = 1
+  bootstrapDiscoveryExpression = "${false}"
+  crDiscoveryExpression = "${inform.isConnectionRequest}"
+  
+  variables {
+     activeWan = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1"
+     vdmWan1 = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1"
+     vdmWan2 = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.2.WANIPConnection.1"
+     vdmWan3 = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1"
+  }
+}
+
+remappingStrategy {
+  read_converter {
+    
+    # --------------------------------------------------------------------------
+    # ZTE VISUAL FORMATTERS (Keys with Spaces)
+    # --------------------------------------------------------------------------
+    root.X_AVS_EXT.WAN.GPON.1 {
+       "Link status" {
+          type: expression
+          expression: "value != null ? 'Up' : 'Down'"
+       }
+       "Wan type" {
+          type: expression
+          expression: "'GPON'"
+       }
+       "RX power" {
+          type: expression
+          # Convert 0.1uW to dBm
+          expression: "value == null || value == 0 ? null : String.format('%.2f dBm', 10 * Math.log10(value.toDouble() * 0.0001))"
+       }
+       "TX power" {
+          type: expression
+          # Convert 0.1uW to dBm
+          expression: "value == null || value == 0 ? null : String.format('%.2f dBm', 10 * Math.log10(value.toDouble() * 0.0001))"
+       }
+       
+       # Combined Stats (RX / TX)
+       Bytes {
+         type: expression
+         expression: "let rx = value != null ? value.toDouble() : 0.0; let tx = parameter.parent.BytesSentHidden.value != null ? parameter.parent.BytesSentHidden.value.toDouble() : 0.0; return String.format('%.1f GB', rx/1073741824) + ' / ' + String.format('%.1f MB', tx/1048576)"
+       }
+       Packets {
+         type: expression
+         expression: "let rx = value != null ? value.toLong() : 0; let tx = parameter.parent.PacketsSentHidden.value != null ? parameter.parent.PacketsSentHidden.value.toLong() : 0; return rx + ' / ' + tx"
+       }
+       "Broadcast packets" {
+         type: expression
+         expression: "let rx = value != null ? value.toLong() : 0; let tx = parameter.parent.BroadcastPacketsSentHidden.value != null ? parameter.parent.BroadcastPacketsSentHidden.value.toLong() : 0; return rx + ' / ' + tx"
+       }
+       "Multicast packets" {
+         type: expression
+         expression: "let rx = value != null ? value.toLong() : 0; let tx = parameter.parent.MulticastPacketsSentHidden.value != null ? parameter.parent.MulticastPacketsSentHidden.value.toLong() : 0; return rx + ' / ' + tx"
+       }
+       "Unicast packets" {
+         type: expression
+         expression: "let rx = value != null ? value.toLong() : 0; let tx = parameter.parent.UnicastPacketsSentHidden.value != null ? parameter.parent.UnicastPacketsSentHidden.value.toLong() : 0; return rx + ' / ' + tx"
+       }
+       "Pause packets" {
+         type: expression
+         expression: "let rx = value != null ? value.toLong() : 0; let tx = parameter.parent.PausePacketsSentHidden.value != null ? parameter.parent.PausePacketsSentHidden.value.toLong() : 0; return rx + ' / ' + tx"
+       }
+    }
+
+    # --------------------------------------------------------------------------
+    # STANDARD KEYS FORMATTERS (CamelCase / Stats block)
+    # --------------------------------------------------------------------------
+    root.X_AVS_EXT.WAN.GPON.1.RXPower {
+      type: expression
+      expression: "value == null || value == 0 ? null : String.format('%.2f', 10 * Math.log10(value.toDouble() * 0.0001))"
+    }
+    root.X_AVS_EXT.WAN.GPON.1.TXPower {
+      type: expression
+      expression: "value == null || value == 0 ? null : String.format('%.2f', 10 * Math.log10(value.toDouble() * 0.0001))"
+    }
+
+    # System Status
+    root.X_AVS_EXT.System.cpeCpuUsed {
+      type: expression
+      expression: "value != null ? value + ' %' : '0 %'"
+    }
+    root.X_AVS_EXT.System.cpeMemUsed {
+      type: expression
+      expression: "value != null ? value + ' %' : '0 %'"
+    }
+  }
+
+  mapping {
+    root.InternetGatewayDevice {
+      WANDevice.real = "InternetGatewayDevice.WANDevice"
+    }
+
+    root.X_AVS_EXT {
+      HardwareVersion.real = "InternetGatewayDevice.DeviceInfo.HardwareVersion"
+      SoftwareVersion.real = "InternetGatewayDevice.DeviceInfo.SoftwareVersion"
+      SerialNumber.real = "InternetGatewayDevice.DeviceInfo.ProvisioningCode"
+      
+      System {
+        cpeCpuUsed.real = "InternetGatewayDevice.X_AVS_EXT.Virtual.CPUUsage"
+        cpeMemUsed.real = "InternetGatewayDevice.X_AVS_EXT.Virtual.MemoryUsage"
+      }
+
+      WAN {
+        GPON.1 {
+           # --- ZTE VISUAL KEYS ---
+           "Wan type".real = "InternetGatewayDevice.WANDevice.1.WANCommonInterfaceConfig.WANAccessType"
+           "Link status".real = "InternetGatewayDevice.WANDevice.1.WANCommonInterfaceConfig.WANAccessType"
+           "MAC address".real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.MACAddress"
+           
+           "RX power".real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.RXPower"
+           "TX power".real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TXPower"
+
+           Bytes.real =  "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.BytesReceived"
+           BytesSentHidden.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.BytesSent"
+        
+           Packets.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.PacketsReceived"
+           PacketsSentHidden.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.PacketsSent"
+
+           "Broadcast packets".real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.RBroadcastPackets"
+           BroadcastPacketsSentHidden.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.SBroadcastPackets"
+           
+           "Multicast packets".real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.RMulticastPackets"
+           MulticastPacketsSentHidden.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.SMulticastPackets"
+           
+           "Unicast packets".real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.RUnicastPackets"
+           UnicastPacketsSentHidden.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.SUnicastPackets"
+           
+           "Pause packets".real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.RpausePackets"
+           PausePacketsSentHidden.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.SpausePackets"
+
+           # --- STANDARD KEYS (For Dashboard/Refresher) ---
+           RXPower.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.RXPower"
+           TXPower.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.TXPower"
+           
+           Stats.Downstream.Bytes.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.BytesReceived"
+           Stats.Upstream.Bytes.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.BytesSent"
+           Stats.Downstream.Packets.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.PacketsReceived"
+           Stats.Upstream.Packets.real = "InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.Stats.PacketsSent"
+        }
+        
+        PPP {
+             Enable.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Enable"
+             Status.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ConnectionStatus"
+             Name.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Name"
+             
+             ConnectionType {
+                real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ConnectionType"
+                type = "expression"
+                expression = "value != null ? value : 'IP_Routed'"
+             }
+             
+             NATEnabled.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.NATEnabled"
+             ExternalIPAddress.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress"
+             SubnetMask.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.SubnetMask"
+             DefaultGateway.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.DefaultGateway"
+             DNSServers.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.DNSServers"
+             MACAddress.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.MACAddress"
+             Uptime.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Uptime"
+             LastConnectionError.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.LastConnectionError"
+        }
+        
+        Connection.%i {
+           Status.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.ConnectionStatus"
+           IPAddress.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.ExternalIPAddress"
+           MACAddress.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.MACAddress"
+           Name.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.Name"
+           ConnectionType.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.ConnectionType"
+           Uptime.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.Uptime"
+           LastConnectionError.real = "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.%i.LastConnectionError"
+        }
+      }
+      
+      WiFi {
+        1 {
+          Enable.real = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Enable"
+          SSID.real = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID"
+          Status.real = "InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.Status"
+        }
+      }
+
+      Diagnostics.Download.DiagnosticsState.real = "InternetGatewayDevice.DownloadDiagnostics.DiagnosticsState"
+    }
+  }
+}
+
+virtualPatching {
+  # Smart CPU Calculation (ProcessStatus based)
+  InternetGatewayDevice.X_AVS_EXT.Virtual.CPUUsage {
+    type: expression
+    expression: "let cpu = parameter.get('InternetGatewayDevice.DeviceInfo.ProcessStatus.CPUUsage'); return cpu != null ? cpu.value : '0'"
+  }
+  
+  # Smart Memory Calculation (Free/Total based)
+  InternetGatewayDevice.X_AVS_EXT.Virtual.MemoryUsage {
+    type: expression
+    expression: "let free = parameter.get('InternetGatewayDevice.DeviceInfo.MemoryStatus.Free')?.value; let total = parameter.get('InternetGatewayDevice.DeviceInfo.MemoryStatus.Total')?.value; if (free != null && total != null) { let f = free.toDouble(); let t = total.toDouble(); return t > 0 ? String.format('%.2f', ((t - f) / t) * 100) : '0'; } return '0'"
+  }
+}
